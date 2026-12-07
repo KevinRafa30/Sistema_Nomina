@@ -1,5 +1,5 @@
 import re
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from django import forms
 from .models import Empleado, TipoIngreso, TipoDeduccion, Transaccion
 
@@ -180,6 +180,11 @@ class TransaccionForm(forms.ModelForm):
             }),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo_ingreso'].queryset = TipoIngreso.objects.filter(estado=True)
+        self.fields['tipo_deduccion'].queryset = TipoDeduccion.objects.filter(estado=True)
+
     def clean_monto(self):
         monto = self.cleaned_data.get('monto')
         if monto is not None and monto <= Decimal('0.00'):
@@ -188,18 +193,27 @@ class TransaccionForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        empleado = cleaned_data.get('empleado')
         tipo_transaccion = cleaned_data.get('tipo_transaccion')
         tipo_ingreso = cleaned_data.get('tipo_ingreso')
         tipo_deduccion = cleaned_data.get('tipo_deduccion')
 
+        concepto = None
         if tipo_transaccion == Transaccion.TipoTransaccion.INGRESO:
             if not tipo_ingreso:
                 self.add_error('tipo_ingreso', 'El tipo de ingreso es obligatorio cuando la transacción es de tipo Ingreso.')
             cleaned_data['tipo_deduccion'] = None
+            concepto = tipo_ingreso
 
         elif tipo_transaccion == Transaccion.TipoTransaccion.DEDUCCION:
             if not tipo_deduccion:
                 self.add_error('tipo_deduccion', 'El tipo de deducción es obligatorio cuando la transacción es de tipo Deducción.')
             cleaned_data['tipo_ingreso'] = None
+            concepto = tipo_deduccion
+
+        if empleado and concepto and concepto.depende_de_salario and concepto.porcentaje is not None:
+            cleaned_data['monto'] = (
+                empleado.salario_mensual * concepto.porcentaje / Decimal('100')
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
         return cleaned_data

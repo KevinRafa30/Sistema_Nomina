@@ -1,9 +1,9 @@
 {% extends 'nomina/base.html' %}
 {% load static %}
 
-{% block title %}Registrar Transacción - Sistema de Nómina{% endblock %}
+{% block title %}{{ titulo|default:"Registrar Transacción" }} - Sistema de Nómina{% endblock %}
 {% block page_title %}Transacciones{% endblock %}
-{% block breadcrumb_title %}Registrar Transacción{% endblock %}
+{% block breadcrumb_title %}{{ titulo|default:"Registrar Transacción" }}{% endblock %}
 
 {% block content %}
 <div class="row">
@@ -11,7 +11,7 @@
     <div class="card my-4">
       <div class="card-header p-0 position-relative mt-n4 mx-3 z-index-2">
         <div class="bg-gradient-primary shadow-primary border-radius-lg pt-4 pb-3 px-3">
-          <h6 class="text-white text-capitalize ps-3 mb-0">Registrar Transacción</h6>
+          <h6 class="text-white text-capitalize ps-3 mb-0">{{ titulo|default:"Registrar Transacción" }}</h6>
         </div>
       </div>
 
@@ -33,13 +33,13 @@
                 <select name="empleado" id="id_empleado" class="form-control form-select" required>
                   <option value="">-- Seleccione un empleado --</option>
                   {% for emp in form.fields.empleado.queryset %}
-                    <option value="{{ emp.id }}" {% if form.empleado.value|stringformat:"s" == emp.id|stringformat:"s" %}selected{% endif %}>
+                    <option value="{{ emp.id }}" data-salario="{{ emp.salario_mensual|stringformat:'s' }}" {% if form.empleado.value|stringformat:"s" == emp.id|stringformat:"s" %}selected{% endif %}>
                       {{ emp.nombre }} ({{ emp.cedula }})
                     </option>
                   {% empty %}
                     {% if empleados %}
                       {% for emp in empleados %}
-                        <option value="{{ emp.id }}" {% if form.empleado.value|stringformat:"s" == emp.id|stringformat:"s" %}selected{% endif %}>
+                        <option value="{{ emp.id }}" data-salario="{{ emp.salario_mensual|stringformat:'s' }}" {% if form.empleado.value|stringformat:"s" == emp.id|stringformat:"s" %}selected{% endif %}>
                           {{ emp.nombre }} ({{ emp.cedula }})
                         </option>
                       {% endfor %}
@@ -79,7 +79,7 @@
 
           <!-- Contenedor dinámico de conceptos vía HTMX -->
           <div id="concepto-wrapper" class="mb-3">
-            {% include 'nomina/transacciones/partials/opciones_concepto.html' with tipo=form.tipo_transaccion.value %}
+            {% include 'nomina/transacciones/partials/opciones_concepto.html' with tipo=tipo_actual|default:form.tipo_transaccion.value %}
           </div>
 
           <div class="row">
@@ -87,7 +87,7 @@
             <div class="col-md-4 mb-3">
               <label class="form-label font-weight-bold text-dark text-sm">Fecha <span class="text-danger">*</span></label>
               <div class="input-group input-group-outline w-100 is-filled">
-                <input type="date" name="fecha" id="id_fecha" class="form-control" value="{% if form.fecha.value %}{{ form.fecha.value|date:'Y-m-d' }}{% else %}{% now 'Y-m-d' %}{% endif %}" required>
+                <input type="date" name="fecha" id="id_fecha" class="form-control" value="{% if form.fecha.value %}{% if form.fecha.value.year %}{{ form.fecha.value|date:'Y-m-d' }}{% else %}{{ form.fecha.value }}{% endif %}{% else %}{% now 'Y-m-d' %}{% endif %}" required>
               </div>
               {% if form.fecha.errors %}
               <div class="text-danger text-xs mt-1">
@@ -100,9 +100,9 @@
             <div class="col-md-4 mb-3">
               <label class="form-label font-weight-bold text-dark text-sm">Monto (RD$) <span class="text-danger">*</span></label>
               <div class="input-group input-group-outline w-100 is-filled">
-                <input type="number" step="0.01" min="0.01" name="monto" id="id_monto" class="form-control" placeholder="0.00" value="{{ form.monto.value|default:'' }}" required>
+                <input type="number" step="0.01" min="0.01" name="monto" id="id_monto" class="form-control" placeholder="0.00" value="{{ form.monto.value|default_if_none:'' }}" required>
               </div>
-              <small class="text-muted text-xxs">Monto mayor a cero.</small>
+              <small id="ayuda-monto" class="text-muted text-xxs">Monto mayor a cero.</small>
               {% if form.monto.errors %}
               <div class="text-danger text-xs mt-1">
                 {{ form.monto.errors|striptags }}
@@ -141,4 +141,67 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const selectEmpleado = document.getElementById('id_empleado');
+    const inputMonto = document.getElementById('id_monto');
+    const ayudaMonto = document.getElementById('ayuda-monto');
+
+    function recalcularMonto() {
+      const selectConcepto = document.getElementById('id_concepto');
+      if (!selectEmpleado || !inputMonto) return;
+
+      const optEmp = selectEmpleado.options[selectEmpleado.selectedIndex];
+      const optCon = selectConcepto && selectConcepto.selectedIndex >= 0
+        ? selectConcepto.options[selectConcepto.selectedIndex]
+        : null;
+
+      const salario = optEmp ? parseFloat(optEmp.dataset.salario) : NaN;
+      const depende = optCon ? optCon.dataset.depende === 'true' : false;
+      const porcentaje = optCon ? parseFloat(optCon.dataset.porcentaje) : NaN;
+
+      if (depende) {
+        inputMonto.readOnly = true;
+        if (!isNaN(salario) && !isNaN(porcentaje)) {
+          const calculado = Math.round(((salario * porcentaje) / 100 + Number.EPSILON) * 100) / 100;
+          inputMonto.value = calculado.toFixed(2);
+          if (ayudaMonto) {
+            ayudaMonto.textContent = `Calculado automáticamente (${porcentaje.toFixed(2)}% de RD$ ${salario.toFixed(2)}).`;
+          }
+        } else {
+          inputMonto.value = '';
+          if (ayudaMonto) {
+            ayudaMonto.textContent = 'Seleccione un empleado para calcular el monto automáticamente.';
+          }
+        }
+      } else {
+        inputMonto.readOnly = false;
+        if (ayudaMonto) {
+          ayudaMonto.textContent = 'Monto mayor a cero.';
+        }
+      }
+    }
+
+    if (selectEmpleado) {
+      selectEmpleado.addEventListener('change', recalcularMonto);
+    }
+
+    document.addEventListener('change', function (event) {
+      if (event.target && event.target.id === 'id_concepto') {
+        recalcularMonto();
+      }
+    });
+
+    document.body.addEventListener('htmx:afterSwap', function (event) {
+      if (event.target && event.target.id === 'concepto-wrapper') {
+        recalcularMonto();
+      }
+    });
+
+    recalcularMonto();
+  });
+</script>
 {% endblock %}

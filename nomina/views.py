@@ -1,5 +1,4 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import HttpResponse
 from django.db.models import Q
 from .models import Empleado, TipoIngreso, TipoDeduccion, Transaccion
 from .forms import EmpleadoForm, TipoIngresoForm, TipoDeduccionForm, TransaccionForm
@@ -188,6 +187,44 @@ def transacciones_list(request):
     
 
 
+def _contexto_transaccion_form(form, titulo, transaccion=None):
+    """Construye el contexto del formulario de transacción incluyendo conceptos precargados."""
+    if form.is_bound:
+        tipo_actual = (form.data.get('tipo_transaccion') or '').strip()
+    elif transaccion is not None:
+        tipo_actual = transaccion.tipo_transaccion
+    else:
+        tipo_actual = ''
+
+    conceptos = []
+    selected_concepto_id = ''
+    if tipo_actual == Transaccion.TipoTransaccion.INGRESO:
+        conceptos = TipoIngreso.objects.filter(estado=True)
+        selected_concepto_id = (
+            form.data.get('tipo_ingreso', '')
+            if form.is_bound
+            else (transaccion.tipo_ingreso_id or '' if transaccion else '')
+        )
+    elif tipo_actual == Transaccion.TipoTransaccion.DEDUCCION:
+        conceptos = TipoDeduccion.objects.filter(estado=True)
+        selected_concepto_id = (
+            form.data.get('tipo_deduccion', '')
+            if form.is_bound
+            else (transaccion.tipo_deduccion_id or '' if transaccion else '')
+        )
+
+    contexto = {
+        'form': form,
+        'titulo': titulo,
+        'tipo_actual': tipo_actual,
+        'conceptos': conceptos,
+        'selected_concepto_id': selected_concepto_id,
+    }
+    if transaccion is not None:
+        contexto['transaccion'] = transaccion
+    return contexto
+
+
 def transaccion_create(request):
     if request.method == 'POST':
         form = TransaccionForm(request.POST)
@@ -196,10 +233,11 @@ def transaccion_create(request):
             return redirect('nomina:transacciones_list')
     else:
         form = TransaccionForm()
-    return render(request, 'nomina/transacciones/form.html', {
-        'form': form,
-        'titulo': 'Nueva Transacción',
-    })
+    return render(
+        request,
+        'nomina/transacciones/form.html',
+        _contexto_transaccion_form(form, 'Nueva Transacción'),
+    )
 
 
 def transaccion_update(request, pk):
@@ -211,11 +249,11 @@ def transaccion_update(request, pk):
             return redirect('nomina:transacciones_list')
     else:
         form = TransaccionForm(instance=transaccion)
-    return render(request, 'nomina/transacciones/form.html', {
-        'form': form,
-        'titulo': 'Editar Transacción',
-        'transaccion': transaccion,
-    })
+    return render(
+        request,
+        'nomina/transacciones/form.html',
+        _contexto_transaccion_form(form, 'Editar Transacción', transaccion=transaccion),
+    )
 
 
 def transaccion_toggle_estado(request, pk):
@@ -234,43 +272,24 @@ def transaccion_toggle_estado(request, pk):
 # Endpoint HTMX para Conceptos Dinámicos
 # ==========================================
 def obtener_conceptos(request):
-    tipo = request.GET.get('tipo') or request.GET.get('tipo_transaccion') or request.POST.get('tipo') or request.POST.get('tipo_transaccion') or ''
-    tipo = tipo.strip()
+    tipo = (
+        request.GET.get('tipo')
+        or request.GET.get('tipo_transaccion')
+        or request.POST.get('tipo')
+        or request.POST.get('tipo_transaccion')
+        or ''
+    ).strip()
 
+    tipo_normalizado = ''
+    conceptos = []
     if tipo.lower() in ['ingreso', 'ingresos'] or tipo == Transaccion.TipoTransaccion.INGRESO:
+        tipo_normalizado = Transaccion.TipoTransaccion.INGRESO
         conceptos = TipoIngreso.objects.filter(estado=True)
-        opciones = ''.join(f'<option value="{c.id}">{c.nombre}</option>' for c in conceptos)
-
-        hx_target = request.headers.get('HX-Target', '').replace('#', '')
-        if request.GET.get('format') == 'options' or hx_target in ['id_tipo_ingreso', 'id_concepto', 'concepto']:
-            return HttpResponse(f'<option value="">-- Seleccione un tipo de ingreso --</option>{opciones}')
-
-        return HttpResponse(
-            f'''
-            <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Ingreso</label>
-            <select name="tipo_ingreso" id="id_tipo_ingreso" class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 sm:text-sm">
-                <option value="">-- Seleccione un tipo de ingreso --</option>
-                {opciones}
-            </select>
-            '''
-        )
     elif tipo.lower() in ['deduccion', 'deducción', 'deducciones'] or tipo == Transaccion.TipoTransaccion.DEDUCCION:
+        tipo_normalizado = Transaccion.TipoTransaccion.DEDUCCION
         conceptos = TipoDeduccion.objects.filter(estado=True)
-        opciones = ''.join(f'<option value="{c.id}">{c.nombre}</option>' for c in conceptos)
 
-        hx_target = request.headers.get('HX-Target', '').replace('#', '')
-        if request.GET.get('format') == 'options' or hx_target in ['id_tipo_deduccion', 'id_concepto', 'concepto']:
-            return HttpResponse(f'<option value="">-- Seleccione un tipo de deducción --</option>{opciones}')
-
-        return HttpResponse(
-            f'''
-            <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Deducción</label>
-            <select name="tipo_deduccion" id="id_tipo_deduccion" class="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 sm:text-sm">
-                <option value="">-- Seleccione un tipo de deducción --</option>
-                {opciones}
-            </select>
-            '''
-        )
-    return HttpResponse(
-        '<div class="text-sm text-gray-500 italic p-2 bg-gray-50 rounded-lg">Seleccione un tipo de transacción para cargar los conceptos disponibles.</div>'
-    )
+    return render(request, 'nomina/transacciones/partials/opciones_concepto.html', {
+        'tipo': tipo_normalizado,
+        'conceptos': conceptos,
+    })

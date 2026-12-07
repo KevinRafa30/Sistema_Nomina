@@ -4,14 +4,20 @@
     <select name="tipo_ingreso" id="id_concepto" class="form-control form-select" required>
       <option value="">-- Seleccione un tipo de ingreso --</option>
       {% for concepto in conceptos %}
-        <option value="{{ concepto.id }}" {% if form.tipo_ingreso.value|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
-          {{ concepto.nombre }}{% if concepto.depende_de_salario %} (Depende de salario){% endif %}
+        <option value="{{ concepto.id }}"
+                data-depende="{{ concepto.depende_de_salario|yesno:'true,false' }}"
+                data-porcentaje="{{ concepto.porcentaje|default_if_none:''|stringformat:'s' }}"
+                {% if form.tipo_ingreso.value|stringformat:"s" == concepto.id|stringformat:"s" or selected_concepto_id|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
+          {{ concepto.nombre }}{% if concepto.depende_de_salario %} ({% if concepto.porcentaje is not None %}{{ concepto.porcentaje|floatformat:2 }}% del salario{% else %}Depende de salario{% endif %}){% endif %}
         </option>
       {% empty %}
         {% if ingresos %}
           {% for concepto in ingresos %}
-            <option value="{{ concepto.id }}" {% if form.tipo_ingreso.value|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
-              {{ concepto.nombre }}{% if concepto.depende_de_salario %} (Depende de salario){% endif %}
+            <option value="{{ concepto.id }}"
+                    data-depende="{{ concepto.depende_de_salario|yesno:'true,false' }}"
+                    data-porcentaje="{{ concepto.porcentaje|default_if_none:''|stringformat:'s' }}"
+                    {% if form.tipo_ingreso.value|stringformat:"s" == concepto.id|stringformat:"s" or selected_concepto_id|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
+              {{ concepto.nombre }}{% if concepto.depende_de_salario %} ({% if concepto.porcentaje is not None %}{{ concepto.porcentaje|floatformat:2 }}% del salario{% else %}Depende de salario{% endif %}){% endif %}
             </option>
           {% endfor %}
         {% endif %}
@@ -27,14 +33,20 @@
     <select name="tipo_deduccion" id="id_concepto" class="form-control form-select" required>
       <option value="">-- Seleccione un tipo de deducción --</option>
       {% for concepto in conceptos %}
-        <option value="{{ concepto.id }}" {% if form.tipo_deduccion.value|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
-          {{ concepto.nombre }}{% if concepto.depende_de_salario %} (Depende de salario){% endif %}
+        <option value="{{ concepto.id }}"
+                data-depende="{{ concepto.depende_de_salario|yesno:'true,false' }}"
+                data-porcentaje="{{ concepto.porcentaje|default_if_none:''|stringformat:'s' }}"
+                {% if form.tipo_deduccion.value|stringformat:"s" == concepto.id|stringformat:"s" or selected_concepto_id|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
+          {{ concepto.nombre }}{% if concepto.depende_de_salario %} ({% if concepto.porcentaje is not None %}{{ concepto.porcentaje|floatformat:2 }}% del salario{% else %}Depende de salario{% endif %}){% endif %}
         </option>
       {% empty %}
         {% if deducciones %}
           {% for concepto in deducciones %}
-            <option value="{{ concepto.id }}" {% if form.tipo_deduccion.value|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
-              {{ concepto.nombre }}{% if concepto.depende_de_salario %} (Depende de salario){% endif %}
+            <option value="{{ concepto.id }}"
+                    data-depende="{{ concepto.depende_de_salario|yesno:'true,false' }}"
+                    data-porcentaje="{{ concepto.porcentaje|default_if_none:''|stringformat:'s' }}"
+                    {% if form.tipo_deduccion.value|stringformat:"s" == concepto.id|stringformat:"s" or selected_concepto_id|stringformat:"s" == concepto.id|stringformat:"s" %}selected{% endif %}>
+              {{ concepto.nombre }}{% if concepto.depende_de_salario %} ({% if concepto.porcentaje is not None %}{{ concepto.porcentaje|floatformat:2 }}% del salario{% else %}Depende de salario{% endif %}){% endif %}
             </option>
           {% endfor %}
         {% endif %}
@@ -47,7 +59,7 @@
 {% else %}
   <label class="form-label font-weight-bold text-dark text-sm">Concepto <span class="text-danger">*</span></label>
   <div class="input-group input-group-outline w-100 is-filled">
-    <select name="concepto" id="id_concepto" class="form-control form-select" disabled>
+    <select name="concepto" id="id_concepto" class="form-control form-select" required disabled>
       <option value="">-- Primero seleccione el Tipo de Transacción --</option>
     </select>
   </div>
