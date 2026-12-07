@@ -3,9 +3,85 @@
 
 {% block title %}Transacciones - Sistema de Nómina{% endblock %}
 {% block page_title %}Transacciones{% endblock %}
-{% block breadcrumb_title %}Histórico de Transacciones{% endblock %}
+{% block breadcrumb_title %}Consulta y Histórico de Transacciones{% endblock %}
 
 {% block content %}
+<!-- Tarjetas de Resumen -->
+<div class="row mb-2">
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-success shadow-success text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">trending_up</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Total Ingresos</p>
+          <h4 class="mb-0 text-success">RD$ {{ total_ingresos|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Suma de entradas según filtros</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-danger shadow-danger text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">trending_down</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Total Deducciones</p>
+          <h4 class="mb-0 text-danger">RD$ {{ total_deducciones|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Suma de salidas según filtros</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-info shadow-info text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">account_balance_wallet</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Neto a Pagar</p>
+          <h4 class="mb-0 {% if neto_pagar >= 0 %}text-info{% else %}text-danger{% endif %}">RD$ {{ neto_pagar|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Ingresos menos deducciones</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-dark shadow-dark text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">receipt_long</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Transacciones</p>
+          <h4 class="mb-0">{{ cantidad_transacciones }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Registros encontrados</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Listado y Filtros -->
 <div class="row">
   <div class="col-12">
     <div class="card my-4">
@@ -21,6 +97,102 @@
       </div>
 
       <div class="card-body px-4 pb-2">
+        <!-- Formulario de Consulta por Criterios -->
+        <form method="GET" action="{% url 'nomina:transacciones_list' %}" class="border rounded-3 p-3 mb-4 bg-gray-100">
+          <div class="row g-3 align-items-end">
+            <!-- Empleado -->
+            <div class="col-md-4 col-lg-3">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Empleado</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <select name="empleado" id="filtro_empleado" class="form-control form-select">
+                  <option value="">-- Todos los empleados --</option>
+                  {% for emp in empleados %}
+                    <option value="{{ emp.id }}" {% if filtros.empleado == emp.id|stringformat:"s" %}selected{% endif %}>
+                      {{ emp.nombre }} ({{ emp.cedula }})
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <!-- Tipo de Transacción -->
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Tipo</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <select name="tipo_transaccion" id="filtro_tipo" class="form-control form-select">
+                  <option value="">-- Todos --</option>
+                  <option value="Ingreso" {% if filtros.tipo_transaccion == 'Ingreso' %}selected{% endif %}>Ingreso</option>
+                  <option value="Deducción" {% if filtros.tipo_transaccion == 'Deducción' %}selected{% endif %}>Deducción</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Concepto -->
+            <div class="col-md-4 col-lg-3">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Concepto</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <select name="concepto" id="filtro_concepto" class="form-control form-select">
+                  <option value="">-- Todos los conceptos --</option>
+                  <optgroup label="Tipos de Ingreso" data-tipo="Ingreso">
+                    {% for ing in tipos_ingreso %}
+                      <option value="ingreso:{{ ing.id }}" {% if filtros.concepto == 'ingreso:'|add:ing.id|stringformat:"s" or filtros.concepto == ing.id|stringformat:"s" and filtros.tipo_transaccion == 'Ingreso' %}selected{% endif %}>
+                        {{ ing.nombre }}
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                  <optgroup label="Tipos de Deducción" data-tipo="Deducción">
+                    {% for ded in tipos_deduccion %}
+                      <option value="deduccion:{{ ded.id }}" {% if filtros.concepto == 'deduccion:'|add:ded.id|stringformat:"s" or filtros.concepto == ded.id|stringformat:"s" and filtros.tipo_transaccion == 'Deducción' %}selected{% endif %}>
+                        {{ ded.nombre }}
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                </select>
+              </div>
+            </div>
+
+            <!-- Estado -->
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Estado</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <select name="estado" id="filtro_estado" class="form-control form-select">
+                  <option value="">-- Todos --</option>
+                  <option value="Pendiente" {% if filtros.estado == 'Pendiente' %}selected{% endif %}>Pendiente</option>
+                  <option value="Procesada" {% if filtros.estado == 'Procesada' %}selected{% endif %}>Procesada</option>
+                  <option value="Cancelada" {% if filtros.estado == 'Cancelada' %}selected{% endif %}>Cancelada</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Fecha Desde -->
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Fecha Desde</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <input type="date" name="fecha_desde" id="filtro_fecha_desde" class="form-control" value="{{ filtros.fecha_desde }}">
+              </div>
+            </div>
+
+            <!-- Fecha Hasta -->
+            <div class="col-md-4 col-lg-2">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Fecha Hasta</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <input type="date" name="fecha_hasta" id="filtro_fecha_hasta" class="form-control" value="{{ filtros.fecha_hasta }}">
+              </div>
+            </div>
+
+            <!-- Botones -->
+            <div class="col-12 col-lg-10 d-flex flex-wrap gap-2 justify-content-end">
+              <a href="{% url 'nomina:transacciones_list' %}" class="btn btn-outline-secondary btn-sm mb-0">
+                <i class="material-icons text-sm me-1">clear</i> Limpiar
+              </a>
+              <button type="submit" class="btn bg-gradient-primary btn-sm mb-0">
+                <i class="material-icons text-sm me-1">filter_alt</i> Filtrar
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Tabla de Transacciones -->
         <div class="table-responsive p-0">
           <table class="table align-items-center mb-0">
             <thead>
@@ -100,7 +272,13 @@
                 <td colspan="8" class="text-center py-4">
                   <div class="text-center">
                     <i class="material-icons text-secondary" style="font-size: 3rem;">receipt_long</i>
-                    <p class="text-sm text-secondary mt-2 mb-0">No hay transacciones registradas.</p>
+                    <p class="text-sm text-secondary mt-2 mb-0">
+                      {% if hay_filtros %}
+                        No se encontraron transacciones con los criterios seleccionados.
+                      {% else %}
+                        No hay transacciones registradas.
+                      {% endif %}
+                    </p>
                   </div>
                 </td>
               </tr>
@@ -112,4 +290,35 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const filtroTipo = document.getElementById('filtro_tipo');
+    const filtroConcepto = document.getElementById('filtro_concepto');
+
+    function sincronizarConceptos() {
+      if (!filtroTipo || !filtroConcepto) return;
+      const tipo = filtroTipo.value;
+      const grupos = filtroConcepto.querySelectorAll('optgroup');
+
+      grupos.forEach(function (grupo) {
+        const coincide = !tipo || grupo.dataset.tipo === tipo;
+        grupo.hidden = !coincide;
+        grupo.disabled = !coincide;
+      });
+
+      const selectedOption = filtroConcepto.options[filtroConcepto.selectedIndex];
+      if (selectedOption && selectedOption.parentElement && selectedOption.parentElement.tagName === 'OPTGROUP' && selectedOption.parentElement.hidden) {
+        filtroConcepto.value = '';
+      }
+    }
+
+    if (filtroTipo) {
+      filtroTipo.addEventListener('change', sincronizarConceptos);
+      sincronizarConceptos();
+    }
+  });
+</script>
 {% endblock %}

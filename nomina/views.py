@@ -1,5 +1,7 @@
+from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
-from django.db.models import Q
+from django.db.models import Q, Sum, Count
+from django.utils.dateparse import parse_date
 from .models import Empleado, TipoIngreso, TipoDeduccion, Transaccion
 from .forms import EmpleadoForm, TipoIngresoForm, TipoDeduccionForm, TransaccionForm
 
@@ -183,7 +185,86 @@ def tipo_deduccion_toggle_estado(request, pk):
 # ==========================================
 def transacciones_list(request):
     transacciones = Transaccion.objects.select_related('empleado', 'tipo_ingreso', 'tipo_deduccion').all()
-    return render(request, 'nomina/transacciones/list.html', {'transacciones': transacciones})
+
+    empleado_id = (request.GET.get('empleado') or '').strip()
+    tipo_transaccion = (request.GET.get('tipo_transaccion') or '').strip()
+    concepto = (request.GET.get('concepto') or '').strip()
+    estado = (request.GET.get('estado') or '').strip()
+    fecha_desde = (request.GET.get('fecha_desde') or '').strip()
+    fecha_hasta = (request.GET.get('fecha_hasta') or '').strip()
+
+    if empleado_id.isdigit():
+        transacciones = transacciones.filter(empleado_id=int(empleado_id))
+
+    if tipo_transaccion in (Transaccion.TipoTransaccion.INGRESO, Transaccion.TipoTransaccion.DEDUCCION):
+        transacciones = transacciones.filter(tipo_transaccion=tipo_transaccion)
+
+    if concepto:
+        if concepto.startswith('ingreso:') and concepto.split(':', 1)[1].isdigit():
+            transacciones = transacciones.filter(
+                tipo_transaccion=Transaccion.TipoTransaccion.INGRESO,
+                tipo_ingreso_id=int(concepto.split(':', 1)[1]),
+            )
+        elif concepto.startswith('deduccion:') and concepto.split(':', 1)[1].isdigit():
+            transacciones = transacciones.filter(
+                tipo_transaccion=Transaccion.TipoTransaccion.DEDUCCION,
+                tipo_deduccion_id=int(concepto.split(':', 1)[1]),
+            )
+        elif concepto.isdigit():
+            concepto_id = int(concepto)
+            if tipo_transaccion == Transaccion.TipoTransaccion.INGRESO:
+                transacciones = transacciones.filter(tipo_ingreso_id=concepto_id)
+            elif tipo_transaccion == Transaccion.TipoTransaccion.DEDUCCION:
+                transacciones = transacciones.filter(tipo_deduccion_id=concepto_id)
+            else:
+                transacciones = transacciones.filter(Q(tipo_ingreso_id=concepto_id) | Q(tipo_deduccion_id=concepto_id))
+
+    if estado in (
+        Transaccion.EstadoTransaccion.PENDIENTE,
+        Transaccion.EstadoTransaccion.PROCESADA,
+        Transaccion.EstadoTransaccion.CANCELADA,
+    ):
+        transacciones = transacciones.filter(estado=estado)
+
+    fecha_desde_dt = parse_date(fecha_desde) if fecha_desde else None
+    if fecha_desde_dt:
+        transacciones = transacciones.filter(fecha__gte=fecha_desde_dt)
+
+    fecha_hasta_dt = parse_date(fecha_hasta) if fecha_hasta else None
+    if fecha_hasta_dt:
+        transacciones = transacciones.filter(fecha__lte=fecha_hasta_dt)
+
+    totales = transacciones.aggregate(
+        total_ingresos=Sum('monto', filter=Q(tipo_transaccion=Transaccion.TipoTransaccion.INGRESO)),
+        total_deducciones=Sum('monto', filter=Q(tipo_transaccion=Transaccion.TipoTransaccion.DEDUCCION)),
+        cantidad=Count('id'),
+    )
+    total_ingresos = totales['total_ingresos'] or Decimal('0.00')
+    total_deducciones = totales['total_deducciones'] or Decimal('0.00')
+    neto_pagar = total_ingresos - total_deducciones
+    cantidad_transacciones = totales['cantidad'] or 0
+
+    filtros = {
+        'empleado': empleado_id,
+        'tipo_transaccion': tipo_transaccion,
+        'concepto': concepto,
+        'estado': estado,
+        'fecha_desde': fecha_desde,
+        'fecha_hasta': fecha_hasta,
+    }
+
+    return render(request, 'nomina/transacciones/list.html', {
+        'transacciones': transacciones,
+        'empleados': Empleado.objects.all(),
+        'tipos_ingreso': TipoIngreso.objects.all(),
+        'tipos_deduccion': TipoDeduccion.objects.all(),
+        'total_ingresos': total_ingresos,
+        'total_deducciones': total_deducciones,
+        'neto_pagar': neto_pagar,
+        'cantidad_transacciones': cantidad_transacciones,
+        'filtros': filtros,
+        'hay_filtros': any(filtros.values()),
+    })
     
 
 
