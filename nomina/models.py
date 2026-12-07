@@ -7,6 +7,13 @@ from .validators import validar_cedula_dominicana
 class TipoIngreso(models.Model):
     nombre = models.CharField(max_length=100, verbose_name="Nombre")
     depende_de_salario = models.BooleanField(default=False, verbose_name="Depende de salario")
+    porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Porcentaje",
+    )
     estado = models.BooleanField(default=True, verbose_name="Estado")
 
     class Meta:
@@ -21,6 +28,13 @@ class TipoIngreso(models.Model):
 class TipoDeduccion(models.Model):
     nombre = models.CharField(max_length=100, verbose_name="Nombre")
     depende_de_salario = models.BooleanField(default=False, verbose_name="Depende de salario")
+    porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Porcentaje",
+    )
     estado = models.BooleanField(default=True, verbose_name="Estado")
 
     class Meta:
@@ -49,6 +63,7 @@ class Empleado(models.Model):
         verbose_name="Salario mensual",
     )
     id_nomina = models.CharField(max_length=50, verbose_name="ID Nómina")
+    estado = models.BooleanField(default=True, verbose_name="Estado")
 
     class Meta:
         verbose_name = "Empleado"

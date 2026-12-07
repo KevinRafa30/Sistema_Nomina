@@ -47,6 +47,20 @@
             <p class="text-xs text-muted ms-4 mb-0">Indica si la retención se calcula porcentualmente a partir del salario base.</p>
           </div>
 
+          <!-- Porcentaje -->
+          <div id="grupo-porcentaje" class="mb-4" {% if not form.depende_de_salario.value and not form.porcentaje.errors %}style="display: none;"{% endif %}>
+            <label class="form-label font-weight-bold text-dark text-sm">Porcentaje (%) <span class="text-danger">*</span></label>
+            <div class="input-group input-group-outline w-100 is-filled">
+              <input type="number" step="0.01" min="0.01" max="100.00" name="porcentaje" id="id_porcentaje" class="form-control" placeholder="Ej. 2.87" value="{{ form.porcentaje.value|default_if_none:'' }}" {% if form.depende_de_salario.value %}required{% endif %}>
+            </div>
+            <small class="text-muted text-xxs">Porcentaje entre 0.01% y 100.00% aplicado al salario mensual del empleado.</small>
+            {% if form.porcentaje.errors %}
+            <div class="text-danger text-xs mt-1">
+              {{ form.porcentaje.errors|striptags }}
+            </div>
+            {% endif %}
+          </div>
+
           <!-- Estado -->
           <div class="form-check form-switch ps-0 mb-4">
             <input class="form-check-input ms-0 me-2" type="checkbox" name="estado" id="id_estado" {% if form.instance.pk %}{% if form.estado.value %}checked{% endif %}{% else %}{% if form.estado.value or form.estado.value is None %}checked{% endif %}{% endif %}>
@@ -69,4 +83,27 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const chkDepende = document.getElementById('id_depende_de_salario');
+    const grupoPorcentaje = document.getElementById('grupo-porcentaje');
+    const inputPorcentaje = document.getElementById('id_porcentaje');
+
+    function actualizarPorcentaje() {
+      if (chkDepende.checked) {
+        grupoPorcentaje.style.display = 'block';
+        inputPorcentaje.required = true;
+      } else {
+        grupoPorcentaje.style.display = 'none';
+        inputPorcentaje.required = false;
+        inputPorcentaje.value = '';
+      }
+    }
+
+    chkDepende.addEventListener('change', actualizarPorcentaje);
+  });
+</script>
 {% endblock %}

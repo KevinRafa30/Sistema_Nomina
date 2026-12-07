@@ -28,6 +28,7 @@
                 <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">ID</th>
                 <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Nombre</th>
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Depende de Salario</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Porcentaje</th>
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Estado</th>
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Acciones</th>
               </tr>
@@ -53,6 +54,13 @@
                   {% endif %}
                 </td>
                 <td class="align-middle text-center text-sm">
+                  {% if tipo.depende_de_salario and tipo.porcentaje is not None %}
+                    <span class="text-xs font-weight-bold">{{ tipo.porcentaje|floatformat:2 }}%</span>
+                  {% else %}
+                    <span class="text-xs text-secondary">-</span>
+                  {% endif %}
+                </td>
+                <td class="align-middle text-center text-sm">
                   {% if tipo.estado %}
                     <span class="badge badge-sm bg-gradient-success">Activo</span>
                   {% else %}
@@ -70,7 +78,7 @@
               </tr>
               {% empty %}
               <tr>
-                <td colspan="5" class="text-center py-4">
+                <td colspan="6" class="text-center py-4">
                   <div class="text-center">
                     <i class="material-icons text-secondary" style="font-size: 3rem;">money_off</i>
                     <p class="text-sm text-secondary mt-2 mb-0">No hay tipos de deducción registrados.</p>
