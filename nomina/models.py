@@ -124,6 +124,11 @@ class Transaccion(models.Model):
         default=EstadoTransaccion.PENDIENTE,
         verbose_name="Estado",
     )
+    id_asiento = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="ID Asiento Contable",
+    )
 
     class Meta:
         verbose_name = "Transacción"
@@ -139,11 +144,18 @@ class AsientoContable(models.Model):
         DB = 'DB', 'DB'
         CR = 'CR', 'CR'
 
+    id_asiento_externo = models.IntegerField(
+        null=True,
+        blank=True,
+        verbose_name="ID Asiento Externo",
+    )
     descripcion = models.CharField(max_length=255, verbose_name="Descripción")
     empleado = models.ForeignKey(
         Empleado,
         on_delete=models.CASCADE,
         related_name="asientos_contables",
+        null=True,
+        blank=True,
         verbose_name="Empleado",
     )
     cuenta = models.CharField(max_length=50, verbose_name="Cuenta")

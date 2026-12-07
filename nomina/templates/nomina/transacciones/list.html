@@ -204,6 +204,7 @@
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Fecha</th>
                 <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Monto</th>
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Estado</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">ID Asiento</th>
                 <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Acciones</th>
               </tr>
             </thead>
@@ -258,18 +259,31 @@
                     <span class="badge badge-sm bg-gradient-secondary">{{ transaccion.estado }}</span>
                   {% endif %}
                 </td>
+                <td class="align-middle text-center text-sm">
+                  {% if transaccion.id_asiento %}
+                    <span class="badge badge-sm bg-gradient-info">#{{ transaccion.id_asiento }}</span>
+                  {% else %}
+                    <span class="text-xs text-secondary">Pendiente / null</span>
+                  {% endif %}
+                </td>
                 <td class="align-middle text-center">
-                  <a href="{% url 'nomina:transaccion_update' transaccion.pk %}" class="btn btn-link text-primary font-weight-bold text-xs p-2 mb-0" data-toggle="tooltip" data-original-title="Editar transacción">
-                    <i class="material-icons text-sm me-1">edit</i>Editar
-                  </a>
-                  <a href="{% url 'nomina:transaccion_toggle_estado' transaccion.pk %}" class="btn btn-link text-warning font-weight-bold text-xs p-2 mb-0" data-toggle="tooltip" data-original-title="Alternar estado">
-                    <i class="material-icons text-sm me-1">sync</i>Alternar
-                  </a>
+                  {% if transaccion.id_asiento %}
+                    <span class="badge badge-sm bg-gradient-light text-dark" title="Transacción ya contabilizada">
+                      <i class="material-icons text-xs align-middle me-1">lock</i>Contabilizada
+                    </span>
+                  {% else %}
+                    <a href="{% url 'nomina:transaccion_update' transaccion.pk %}" class="btn btn-link text-primary font-weight-bold text-xs p-2 mb-0" data-toggle="tooltip" data-original-title="Editar transacción">
+                      <i class="material-icons text-sm me-1">edit</i>Editar
+                    </a>
+                    <a href="{% url 'nomina:transaccion_toggle_estado' transaccion.pk %}" class="btn btn-link text-warning font-weight-bold text-xs p-2 mb-0" data-toggle="tooltip" data-original-title="Alternar estado">
+                      <i class="material-icons text-sm me-1">sync</i>Alternar
+                    </a>
+                  {% endif %}
                 </td>
               </tr>
               {% empty %}
               <tr>
-                <td colspan="8" class="text-center py-4">
+                <td colspan="9" class="text-center py-4">
                   <div class="text-center">
                     <i class="material-icons text-secondary" style="font-size: 3rem;">receipt_long</i>
                     <p class="text-sm text-secondary mt-2 mb-0">

@@ -1,0 +1,359 @@
+{% extends 'nomina/base.html' %}
+{% load static %}
+
+{% block title %}Contabilización de Nómina - Sistema de Nómina{% endblock %}
+{% block page_title %}Contabilización{% endblock %}
+{% block breadcrumb_title %}Contabilización y Asientos Contables{% endblock %}
+
+{% block content %}
+<!-- Encabezado de Estado del Web Service -->
+<div class="row mb-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-body py-3 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <div class="d-flex align-items-center">
+          <i class="material-icons text-primary me-2" style="font-size: 1.75rem;">account_balance</i>
+          <div>
+            <h6 class="mb-0">Integración con el Sistema de Contabilidad (Forma 2)</h6>
+            <p class="text-xs text-secondary mb-0">
+              Consolida las transacciones pendientes del período y envía el asiento contable al auxiliar de Nómina.
+            </p>
+          </div>
+        </div>
+        <div>
+          {% if ws_conectado %}
+            <span class="badge bg-gradient-success px-3 py-2">
+              <i class="material-icons text-xs align-middle me-1">cloud_done</i> WS Conectado
+            </span>
+          {% else %}
+            <span class="badge bg-gradient-info px-3 py-2">
+              <i class="material-icons text-xs align-middle me-1">science</i> Modo Simulación Local
+            </span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tarjetas KPI -->
+<div class="row mb-2">
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-success shadow-success text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">trending_up</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Total Ingresos</p>
+          <h4 class="mb-0 text-success">RD$ {{ total_ingresos|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Ingresos pendientes del período</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-danger shadow-danger text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">trending_down</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Total Deducciones</p>
+          <h4 class="mb-0 text-danger">RD$ {{ total_deducciones|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Deducciones pendientes del período</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-info shadow-info text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">payments</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Monto Neto a Contabilizar</p>
+          <h4 class="mb-0 {% if monto_neto > 0 %}text-info{% else %}text-danger{% endif %}">RD$ {{ monto_neto|floatformat:2 }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Ingresos menos deducciones</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-sm-6 mb-4">
+    <div class="card">
+      <div class="card-header p-3 pt-2">
+        <div class="icon icon-lg icon-shape bg-gradient-dark shadow-dark text-center border-radius-xl mt-n4 position-absolute">
+          <i class="material-icons opacity-10">pending_actions</i>
+        </div>
+        <div class="text-end pt-1">
+          <p class="text-sm mb-0 text-capitalize">Transacciones Pendientes</p>
+          <h4 class="mb-0">{{ cantidad_pendientes }}</h4>
+        </div>
+      </div>
+      <hr class="dark horizontal my-0">
+      <div class="card-footer p-3">
+        <p class="mb-0 text-xs text-secondary">Sin ID de asiento asignado</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Sección 1: Filtros y Transacciones Pendientes -->
+<div class="row">
+  <div class="col-12">
+    <div class="card my-4">
+      <div class="card-header p-0 position-relative mt-n4 mx-3 z-index-2">
+        <div class="bg-gradient-primary shadow-primary border-radius-lg pt-4 pb-3 px-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center">
+          <h6 class="text-white text-capitalize ps-3 mb-2 mb-md-0">Transacciones Pendientes por Contabilizar</h6>
+          <span class="badge bg-white text-primary font-weight-bold me-3">
+            {{ cantidad_pendientes }} registro(s)
+          </span>
+        </div>
+      </div>
+
+      <div class="card-body px-4 pb-3">
+        <!-- Filtros GET por Período -->
+        <form method="GET" action="{% url 'nomina:contabilizacion' %}" class="border rounded-3 p-3 mb-4 bg-gray-100">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4 col-lg-3">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Fecha Desde</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <input type="date" name="fecha_desde" id="contab_fecha_desde" class="form-control" value="{{ fecha_desde }}">
+              </div>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+              <label class="form-label font-weight-bold text-dark text-xs mb-1">Fecha Hasta</label>
+              <div class="input-group input-group-outline w-100 is-filled bg-white">
+                <input type="date" name="fecha_hasta" id="contab_fecha_hasta" class="form-control" value="{{ fecha_hasta }}">
+              </div>
+            </div>
+
+            <div class="col-md-4 col-lg-6 d-flex flex-wrap gap-2 justify-content-md-end">
+              <a href="{% url 'nomina:contabilizacion' %}" class="btn btn-outline-secondary btn-sm mb-0">
+                <i class="material-icons text-sm me-1">clear</i> Limpiar
+              </a>
+              <button type="submit" class="btn bg-gradient-primary btn-sm mb-0">
+                <i class="material-icons text-sm me-1">search</i> Buscar Pendientes
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Tabla de Transacciones Pendientes -->
+        <div class="table-responsive p-0 mb-4">
+          <table class="table align-items-center mb-0">
+            <thead>
+              <tr>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Id. Transacción</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Empleado</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Descripción / Concepto</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Fecha Transacción</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Tipo</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Monto</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Id. Asiento</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for transaccion in pendientes %}
+              <tr>
+                <td>
+                  <p class="text-xs font-weight-bold mb-0 ps-2">#{{ transaccion.id }}</p>
+                </td>
+                <td>
+                  <div class="d-flex px-2 py-1">
+                    <div class="d-flex flex-column justify-content-center">
+                      <h6 class="mb-0 text-sm">{{ transaccion.empleado.nombre }}</h6>
+                      <p class="text-xs text-secondary mb-0">{{ transaccion.empleado.cedula }}</p>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <p class="text-xs font-weight-bold mb-0">
+                    {% if transaccion.tipo_transaccion == 'Ingreso' and transaccion.tipo_ingreso %}
+                      {{ transaccion.tipo_ingreso.nombre }}
+                    {% elif transaccion.tipo_transaccion == 'Deducción' and transaccion.tipo_deduccion %}
+                      {{ transaccion.tipo_deduccion.nombre }}
+                    {% else %}
+                      {{ transaccion.concepto|default:"-" }}
+                    {% endif %}
+                  </p>
+                </td>
+                <td class="align-middle text-center">
+                  <span class="text-secondary text-xs font-weight-bold">{{ transaccion.fecha|date:"d/m/Y" }}</span>
+                </td>
+                <td class="align-middle text-center text-sm">
+                  {% if transaccion.tipo_transaccion == 'Ingreso' %}
+                    <span class="badge badge-sm bg-gradient-success">Ingreso</span>
+                  {% else %}
+                    <span class="badge badge-sm bg-gradient-danger">Deducción</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <p class="text-xs font-weight-bolder {% if transaccion.tipo_transaccion == 'Ingreso' %}text-success{% else %}text-danger{% endif %} mb-0">
+                    RD$ {{ transaccion.monto|floatformat:2 }}
+                  </p>
+                </td>
+                <td class="align-middle text-center">
+                  <span class="badge badge-sm bg-gradient-light text-secondary">null</span>
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="7" class="text-center py-4">
+                  <div class="text-center">
+                    <i class="material-icons text-secondary" style="font-size: 3rem;">check_circle_outline</i>
+                    <p class="text-sm text-secondary mt-2 mb-0">No hay transacciones pendientes por contabilizar para el período consultado.</p>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Barra / Tarjeta de Acción para Contabilizar -->
+        <div class="border border-primary rounded-3 p-4 bg-gray-100">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <span class="text-xs font-weight-bold text-uppercase text-dark me-2">Parámetros del Asiento:</span>
+            <span class="badge bg-gradient-dark">Auxiliar: {{ auxiliar_id }} (Nómina)</span>
+            <span class="badge bg-gradient-success">Cuenta DB: {{ cuenta_db }} - Gastos de Nomina Empresa</span>
+            <span class="badge bg-gradient-warning">Cuenta CR: {{ cuenta_cr }} - Salarios y Sueldos Empleados</span>
+          </div>
+
+          <form method="POST" action="{% url 'nomina:contabilizar_periodo' %}">
+            {% csrf_token %}
+            <input type="hidden" name="fecha_desde" value="{{ fecha_desde }}">
+            <input type="hidden" name="fecha_hasta" value="{{ fecha_hasta }}">
+
+            <div class="row g-3 align-items-end">
+              <div class="col-md-8 col-lg-9">
+                <label class="form-label font-weight-bold text-dark text-sm mb-1">Descripción del Asiento Contable</label>
+                <div class="input-group input-group-outline w-100 is-filled bg-white">
+                  <input type="text" name="descripcion" id="id_descripcion_asiento" class="form-control" value="{{ descripcion_sugerida }}" placeholder="Asiento de Nominas correspondiente al periodo...">
+                </div>
+                <small class="text-muted text-xxs">Si se deja vacío, se generará automáticamente con el rango del período.</small>
+              </div>
+
+              <div class="col-md-4 col-lg-3 d-grid">
+                <button type="submit"
+                        class="btn bg-gradient-success btn-lg mb-0"
+                        {% if cantidad_pendientes == 0 or monto_neto <= 0 %}disabled{% endif %}>
+                  <i class="material-icons text-sm me-1">send</i> Contabilizar
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Sección 2: Historial de Asientos Contabilizados y Cuadre Contable -->
+<div class="row">
+  <div class="col-12">
+    <div class="card my-4">
+      <div class="card-header p-0 position-relative mt-n4 mx-3 z-index-2">
+        <div class="bg-gradient-dark shadow-dark border-radius-lg pt-4 pb-3 px-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+          <h6 class="text-white text-capitalize ps-3 mb-0">Historial de Asientos Contabilizados</h6>
+          <div class="d-flex flex-wrap align-items-center gap-2 pe-3">
+            <span class="badge bg-white text-dark">Total DB: RD$ {{ total_db|floatformat:2 }}</span>
+            <span class="badge bg-white text-dark">Total CR: RD$ {{ total_cr|floatformat:2 }}</span>
+            {% if esta_cuadrado %}
+              <span class="badge bg-gradient-success">
+                <i class="material-icons text-xs align-middle me-1">verified</i> Cuadre Contable OK
+              </span>
+            {% else %}
+              <span class="badge bg-gradient-danger">
+                <i class="material-icons text-xs align-middle me-1">error</i> Descuadrado
+              </span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="card-body px-4 pb-2">
+        <div class="table-responsive p-0">
+          <table class="table align-items-center mb-0">
+            <thead>
+              <tr>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">ID Asiento Externo</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Descripción</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Cuenta</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Tipo (DB/CR)</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Fecha</th>
+                <th class="text-uppercase text-secondary text-xxs font-weight-bolder opacity-7 ps-2">Monto</th>
+                <th class="text-center text-uppercase text-secondary text-xxs font-weight-bolder opacity-7">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for asiento in asientos %}
+              <tr>
+                <td class="align-middle text-center">
+                  {% if asiento.id_asiento_externo %}
+                    <span class="badge badge-sm bg-gradient-info">#{{ asiento.id_asiento_externo }}</span>
+                  {% else %}
+                    <span class="text-xs text-secondary">-</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <p class="text-xs font-weight-bold mb-0">{{ asiento.descripcion }}</p>
+                </td>
+                <td>
+                  <p class="text-xs font-weight-bold mb-0">{{ asiento.cuenta }}</p>
+                </td>
+                <td class="align-middle text-center text-sm">
+                  {% if asiento.tipo_movimiento == 'DB' %}
+                    <span class="badge badge-sm bg-gradient-success">DB</span>
+                  {% else %}
+                    <span class="badge badge-sm bg-gradient-warning">CR</span>
+                  {% endif %}
+                </td>
+                <td class="align-middle text-center">
+                  <span class="text-secondary text-xs font-weight-bold">{{ asiento.fecha_asiento|date:"d/m/Y" }}</span>
+                </td>
+                <td>
+                  <p class="text-xs font-weight-bolder mb-0">RD$ {{ asiento.monto_asiento|floatformat:2 }}</p>
+                </td>
+                <td class="align-middle text-center text-sm">
+                  {% if asiento.estado == 'Enviado' %}
+                    <span class="badge badge-sm bg-gradient-success">Enviado</span>
+                  {% elif asiento.estado == 'Simulado' %}
+                    <span class="badge badge-sm bg-gradient-info">Simulado</span>
+                  {% else %}
+                    <span class="badge badge-sm bg-gradient-secondary">{{ asiento.estado }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="7" class="text-center py-4">
+                  <div class="text-center">
+                    <i class="material-icons text-secondary" style="font-size: 3rem;">account_balance_wallet</i>
+                    <p class="text-sm text-secondary mt-2 mb-0">Aún no se han contabilizado asientos contables.</p>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

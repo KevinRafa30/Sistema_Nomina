@@ -140,3 +140,22 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+
+# Mensajes (compatibilidad con clases alert-* de Bootstrap / Material Dashboard)
+from django.contrib.messages import constants as message_constants
+
+MESSAGE_TAGS = {
+    message_constants.DEBUG: 'secondary',
+    message_constants.INFO: 'info',
+    message_constants.SUCCESS: 'success',
+    message_constants.WARNING: 'warning',
+    message_constants.ERROR: 'danger',
+}
+
+
+# Integración con Web Service de Contabilidad (Forma 2)
+CONTABILIDAD_WS_URL = os.getenv('CONTABILIDAD_WS_URL', '').strip()
+CONTABILIDAD_AUXILIAR_ID = int(os.getenv('CONTABILIDAD_AUXILIAR_ID', '2'))
+CONTABILIDAD_CUENTA_DB = int(os.getenv('CONTABILIDAD_CUENTA_DB', '71'))
+CONTABILIDAD_CUENTA_CR = int(os.getenv('CONTABILIDAD_CUENTA_CR', '70'))

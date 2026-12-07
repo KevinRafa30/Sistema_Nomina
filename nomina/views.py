@@ -1,9 +1,15 @@
+from datetime import date
 from decimal import Decimal
+from django.conf import settings
+from django.contrib import messages
+from django.db import transaction
+from django.db.models import Q, Sum, Count, Min, Max
 from django.shortcuts import render, redirect, get_object_or_404
-from django.db.models import Q, Sum, Count
 from django.utils.dateparse import parse_date
-from .models import Empleado, TipoIngreso, TipoDeduccion, Transaccion
+from django.views.decorators.http import require_POST
+from .models import Empleado, TipoIngreso, TipoDeduccion, Transaccion, AsientoContable
 from .forms import EmpleadoForm, TipoIngresoForm, TipoDeduccionForm, TransaccionForm
+from .services import ContabilidadServiceError, enviar_asiento_contabilidad
 
 # Helper properties para facilitar acceso a campos requeridos en vistas y templates
 if not hasattr(Transaccion, 'concepto'):
@@ -323,6 +329,13 @@ def transaccion_create(request):
 
 def transaccion_update(request, pk):
     transaccion = get_object_or_404(Transaccion, pk=pk)
+    if transaccion.id_asiento is not None:
+        messages.warning(
+            request,
+            f'La transacción #{transaccion.pk} ya fue contabilizada (Asiento #{transaccion.id_asiento}) y no puede ser editada.',
+        )
+        return redirect('nomina:transacciones_list')
+
     if request.method == 'POST':
         form = TransaccionForm(request.POST, instance=transaccion)
         if form.is_valid():
@@ -339,6 +352,13 @@ def transaccion_update(request, pk):
 
 def transaccion_toggle_estado(request, pk):
     transaccion = get_object_or_404(Transaccion, pk=pk)
+    if transaccion.id_asiento is not None:
+        messages.warning(
+            request,
+            f'La transacción #{transaccion.pk} ya fue contabilizada (Asiento #{transaccion.id_asiento}) y su estado no puede modificarse.',
+        )
+        return redirect('nomina:transacciones_list')
+
     ciclo = {
         Transaccion.EstadoTransaccion.PENDIENTE: Transaccion.EstadoTransaccion.PROCESADA,
         Transaccion.EstadoTransaccion.PROCESADA: Transaccion.EstadoTransaccion.CANCELADA,
@@ -347,6 +367,176 @@ def transaccion_toggle_estado(request, pk):
     transaccion.estado = ciclo.get(transaccion.estado, Transaccion.EstadoTransaccion.PENDIENTE)
     transaccion.save()
     return redirect('nomina:transacciones_list')
+
+
+# ==========================================
+# Contabilización y Asientos Contables
+# ==========================================
+def _obtener_pendientes_contabilizacion(fecha_desde='', fecha_hasta=''):
+    """Obtiene transacciones no canceladas sin asiento asignado y sus totales."""
+    pendientes = (
+        Transaccion.objects.select_related('empleado', 'tipo_ingreso', 'tipo_deduccion')
+        .filter(id_asiento__isnull=True)
+        .exclude(estado=Transaccion.EstadoTransaccion.CANCELADA)
+    )
+
+    fecha_desde_dt = parse_date(fecha_desde) if fecha_desde else None
+    if fecha_desde_dt:
+        pendientes = pendientes.filter(fecha__gte=fecha_desde_dt)
+
+    fecha_hasta_dt = parse_date(fecha_hasta) if fecha_hasta else None
+    if fecha_hasta_dt:
+        pendientes = pendientes.filter(fecha__lte=fecha_hasta_dt)
+
+    totales = pendientes.aggregate(
+        total_ingresos=Sum('monto', filter=Q(tipo_transaccion=Transaccion.TipoTransaccion.INGRESO)),
+        total_deducciones=Sum('monto', filter=Q(tipo_transaccion=Transaccion.TipoTransaccion.DEDUCCION)),
+        cantidad=Count('id'),
+        fecha_min=Min('fecha'),
+        fecha_max=Max('fecha'),
+    )
+    total_ingresos = totales['total_ingresos'] or Decimal('0.00')
+    total_deducciones = totales['total_deducciones'] or Decimal('0.00')
+    monto_neto = total_ingresos - total_deducciones
+    cantidad_pendientes = totales['cantidad'] or 0
+
+    return {
+        'pendientes': pendientes,
+        'total_ingresos': total_ingresos,
+        'total_deducciones': total_deducciones,
+        'monto_neto': monto_neto,
+        'cantidad_pendientes': cantidad_pendientes,
+        'fecha_min': totales['fecha_min'],
+        'fecha_max': totales['fecha_max'],
+    }
+
+
+def _construir_descripcion_periodo(fecha_desde, fecha_hasta, fecha_min=None, fecha_max=None):
+    inicio = fecha_desde or (fecha_min.isoformat() if fecha_min else date.today().isoformat())
+    fin = fecha_hasta or (fecha_max.isoformat() if fecha_max else inicio)
+    return f'Asiento de Nominas correspondiente al periodo {inicio} a {fin}'
+
+
+def contabilizacion_view(request):
+    fecha_desde = (request.GET.get('fecha_desde') or '').strip()
+    fecha_hasta = (request.GET.get('fecha_hasta') or '').strip()
+
+    resumen = _obtener_pendientes_contabilizacion(fecha_desde, fecha_hasta)
+
+    asientos = AsientoContable.objects.select_related('empleado').order_by('-fecha_asiento', '-id')
+    totales_asientos = asientos.aggregate(
+        total_db=Sum('monto_asiento', filter=Q(tipo_movimiento=AsientoContable.TipoMovimiento.DB)),
+        total_cr=Sum('monto_asiento', filter=Q(tipo_movimiento=AsientoContable.TipoMovimiento.CR)),
+    )
+    total_db = totales_asientos['total_db'] or Decimal('0.00')
+    total_cr = totales_asientos['total_cr'] or Decimal('0.00')
+    esta_cuadrado = total_db == total_cr
+
+    descripcion_sugerida = _construir_descripcion_periodo(
+        fecha_desde,
+        fecha_hasta,
+        resumen['fecha_min'],
+        resumen['fecha_max'],
+    )
+
+    return render(request, 'nomina/asientos/contabilizar.html', {
+        'pendientes': resumen['pendientes'],
+        'total_ingresos': resumen['total_ingresos'],
+        'total_deducciones': resumen['total_deducciones'],
+        'monto_neto': resumen['monto_neto'],
+        'cantidad_pendientes': resumen['cantidad_pendientes'],
+        'asientos': asientos,
+        'total_db': total_db,
+        'total_cr': total_cr,
+        'esta_cuadrado': esta_cuadrado,
+        'fecha_desde': fecha_desde,
+        'fecha_hasta': fecha_hasta,
+        'descripcion_sugerida': descripcion_sugerida,
+        'ws_conectado': bool(getattr(settings, 'CONTABILIDAD_WS_URL', '')),
+        'auxiliar_id': settings.CONTABILIDAD_AUXILIAR_ID,
+        'cuenta_db': settings.CONTABILIDAD_CUENTA_DB,
+        'cuenta_cr': settings.CONTABILIDAD_CUENTA_CR,
+    })
+
+
+@require_POST
+def contabilizar_periodo(request):
+    fecha_desde = (request.POST.get('fecha_desde') or '').strip()
+    fecha_hasta = (request.POST.get('fecha_hasta') or '').strip()
+    descripcion = (request.POST.get('descripcion') or '').strip()
+
+    resumen = _obtener_pendientes_contabilizacion(fecha_desde, fecha_hasta)
+    if resumen['cantidad_pendientes'] == 0:
+        messages.warning(request, 'No hay transacciones pendientes por contabilizar en el período seleccionado.')
+        return redirect('nomina:contabilizacion')
+
+    monto_neto = resumen['monto_neto']
+    if monto_neto <= Decimal('0.00'):
+        messages.error(
+            request,
+            f'No se puede contabilizar: el monto neto resultante (RD$ {monto_neto:.2f}) debe ser mayor que cero.',
+        )
+        return redirect('nomina:contabilizacion')
+
+    if not descripcion:
+        descripcion = _construir_descripcion_periodo(
+            fecha_desde,
+            fecha_hasta,
+            resumen['fecha_min'],
+            resumen['fecha_max'],
+        )
+
+    pendientes_ids = list(resumen['pendientes'].values_list('id', flat=True))
+
+    try:
+        resultado = enviar_asiento_contabilidad(descripcion, monto_neto)
+    except ContabilidadServiceError as exc:
+        messages.error(request, str(exc))
+        return redirect('nomina:contabilizacion')
+
+    id_asiento = resultado['id_asiento']
+    simulado = resultado['simulado']
+    estado_asiento = 'Simulado' if simulado else 'Enviado'
+    hoy = date.today()
+
+    with transaction.atomic():
+        actualizadas = Transaccion.objects.filter(
+            id__in=pendientes_ids,
+            id_asiento__isnull=True,
+        ).update(
+            id_asiento=id_asiento,
+            estado=Transaccion.EstadoTransaccion.PROCESADA,
+        )
+
+        AsientoContable.objects.bulk_create([
+            AsientoContable(
+                id_asiento_externo=id_asiento,
+                descripcion=descripcion,
+                empleado=None,
+                cuenta=f'{settings.CONTABILIDAD_CUENTA_DB} - Gastos de Nomina Empresa',
+                tipo_movimiento=AsientoContable.TipoMovimiento.DB,
+                fecha_asiento=hoy,
+                monto_asiento=monto_neto,
+                estado=estado_asiento,
+            ),
+            AsientoContable(
+                id_asiento_externo=id_asiento,
+                descripcion=descripcion,
+                empleado=None,
+                cuenta=f'{settings.CONTABILIDAD_CUENTA_CR} - Salarios y Sueldos Empleados',
+                tipo_movimiento=AsientoContable.TipoMovimiento.CR,
+                fecha_asiento=hoy,
+                monto_asiento=monto_neto,
+                estado=estado_asiento,
+            ),
+        ])
+
+    modo_texto = 'en modo simulación local' if simulado else 'mediante el Web Service de Contabilidad'
+    messages.success(
+        request,
+        f'Contabilización completada {modo_texto}. Asiento #{id_asiento} asignado a {actualizadas} transacción(es) por RD$ {monto_neto:.2f}.',
+    )
+    return redirect('nomina:contabilizacion')
 
 
 # ==========================================

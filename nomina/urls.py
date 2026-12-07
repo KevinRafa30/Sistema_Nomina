@@ -33,6 +33,10 @@ urlpatterns = [
     path('transacciones/<int:pk>/editar/', views.transaccion_update, name='transaccion_update'),
     path('transacciones/<int:pk>/alternar-estado/', views.transaccion_toggle_estado, name='transaccion_toggle_estado'),
 
+    # Contabilización y Asientos Contables
+    path('contabilizacion/', views.contabilizacion_view, name='contabilizacion'),
+    path('contabilizacion/procesar/', views.contabilizar_periodo, name='contabilizar_periodo'),
+
     # HTMX Helper
     path('obtener-conceptos/', views.obtener_conceptos, name='obtener_conceptos'),
 ]
