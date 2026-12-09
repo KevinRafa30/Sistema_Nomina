@@ -487,9 +487,10 @@ def contabilizar_periodo(request):
         )
 
     pendientes_ids = list(resumen['pendientes'].values_list('id', flat=True))
+    hoy = date.today()
 
     try:
-        resultado = enviar_asiento_contabilidad(descripcion, monto_neto)
+        resultado = enviar_asiento_contabilidad(descripcion, monto_neto, fecha_asiento=hoy)
     except ContabilidadServiceError as exc:
         messages.error(request, str(exc))
         return redirect('nomina:contabilizacion')
@@ -497,7 +498,6 @@ def contabilizar_periodo(request):
     id_asiento = resultado['id_asiento']
     simulado = resultado['simulado']
     estado_asiento = 'Simulado' if simulado else 'Enviado'
-    hoy = date.today()
 
     with transaction.atomic():
         actualizadas = Transaccion.objects.filter(

@@ -156,6 +156,7 @@ MESSAGE_TAGS = {
 
 # Integración con Web Service de Contabilidad (Forma 2)
 CONTABILIDAD_WS_URL = os.getenv('CONTABILIDAD_WS_URL', '').strip()
+CONTABILIDAD_API_KEY = os.getenv("CONTABILIDAD_API_KEY", "")
 CONTABILIDAD_AUXILIAR_ID = int(os.getenv('CONTABILIDAD_AUXILIAR_ID', '2'))
 CONTABILIDAD_CUENTA_DB = int(os.getenv('CONTABILIDAD_CUENTA_DB', '71'))
 CONTABILIDAD_CUENTA_CR = int(os.getenv('CONTABILIDAD_CUENTA_CR', '70'))

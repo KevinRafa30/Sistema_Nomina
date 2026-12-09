@@ -1,11 +1,13 @@
 from decimal import Decimal
 from datetime import date
-from django.test import TestCase, Client
+from unittest.mock import Mock, patch
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.core.exceptions import ValidationError
 from .validators import validar_cedula_dominicana
 from .models import TipoIngreso, TipoDeduccion, Empleado, Transaccion, AsientoContable
 from .forms import EmpleadoForm, TransaccionForm
+from .services import ContabilidadServiceError, enviar_asiento_contabilidad
 
 
 class CedulaValidatorTest(TestCase):
@@ -167,3 +169,95 @@ class FormsNominaTest(TestCase):
         resp2 = client.get(url, {'tipo_transaccion': 'Deducción'})
         self.assertEqual(resp2.status_code, 200)
         self.assertContains(resp2, 'Cooperativa')
+
+
+class ContabilidadServiceTest(TestCase):
+    @override_settings(
+        CONTABILIDAD_WS_URL='https://api-contabilidad-jsamuel01.azurewebsites.net/api/v1/public/entradas-contables/lote',
+        CONTABILIDAD_API_KEY='ws_test_key',
+        CONTABILIDAD_AUXILIAR_ID=2,
+        CONTABILIDAD_CUENTA_DB=71,
+        CONTABILIDAD_CUENTA_CR=70,
+    )
+    @patch('nomina.services.requests.post')
+    def test_envio_exitoso_lote_partida_doble(self, mock_post):
+        mock_response = Mock(status_code=201)
+        mock_response.json.return_value = {
+            'mensaje': 'Asiento registrado correctamente.',
+            'numeroAsiento': 42,
+            'cantidad': 2,
+            'totalDebitos': 25000.5,
+            'totalCreditos': 25000.5,
+            'entradas': [],
+        }
+        mock_post.return_value = mock_response
+
+        resultado = enviar_asiento_contabilidad(
+            'Asiento de Nominas correspondiente al periodo 2026-12-01 a 2026-12-15',
+            Decimal('25000.50'),
+            fecha_asiento=date(2026, 12, 8),
+        )
+
+        self.assertFalse(resultado['simulado'])
+        self.assertEqual(resultado['id_asiento'], 42)
+        mock_post.assert_called_once_with(
+            'https://api-contabilidad-jsamuel01.azurewebsites.net/api/v1/public/entradas-contables/lote',
+            json={
+                'sistemaAuxiliarId': 2,
+                'descripcion': 'Asiento de Nominas correspondiente al periodo 2026-12-01 a 2026-12-15',
+                'fechaAsiento': '2026-12-08',
+                'movimientos': [
+                    {'cuentaContableId': 71, 'tipoMovimiento': 'DB', 'monto': 25000.5},
+                    {'cuentaContableId': 70, 'tipoMovimiento': 'CR', 'monto': 25000.5},
+                ],
+            },
+            headers={
+                'X-Api-Key': 'ws_test_key',
+                'Content-Type': 'application/json',
+            },
+            timeout=30,
+        )
+
+    @override_settings(
+        CONTABILIDAD_WS_URL='https://api-contabilidad-jsamuel01.azurewebsites.net/api/v1/public/entradas-contables/lote',
+        CONTABILIDAD_API_KEY='ws_test_key',
+        CONTABILIDAD_AUXILIAR_ID=2,
+        CONTABILIDAD_CUENTA_DB=71,
+        CONTABILIDAD_CUENTA_CR=70,
+    )
+    @patch('nomina.services.requests.post')
+    def test_error_api_formatea_mensaje_y_errores(self, mock_post):
+        mock_response = Mock(status_code=400, text='raw error')
+        mock_response.json.return_value = {
+            'mensaje': 'El asiento no es válido.',
+            'errores': [
+                'La cuenta contable 71 no existe o no permite transacciones.',
+                'La cuenta contable 70 no existe o no permite transacciones.',
+            ],
+        }
+        mock_post.return_value = mock_response
+
+        with self.assertRaises(ContabilidadServiceError) as ctx:
+            enviar_asiento_contabilidad('Pago nómina', Decimal('1500.00'))
+
+        mensaje_error = str(ctx.exception)
+        self.assertIn('HTTP 400', mensaje_error)
+        self.assertIn('El asiento no es válido.', mensaje_error)
+        self.assertIn('La cuenta contable 71 no existe', mensaje_error)
+        self.assertIn('La cuenta contable 70 no existe', mensaje_error)
+
+    @override_settings(
+        CONTABILIDAD_WS_URL='',
+        CONTABILIDAD_AUXILIAR_ID=2,
+        CONTABILIDAD_CUENTA_DB=71,
+        CONTABILIDAD_CUENTA_CR=70,
+    )
+    def test_modo_simulacion_si_ws_url_vacia(self):
+        resultado = enviar_asiento_contabilidad(
+            'Nómina simulada',
+            Decimal('1000.00'),
+            fecha_asiento=date(2026, 12, 8),
+        )
+        self.assertTrue(resultado['simulado'])
+        self.assertGreaterEqual(resultado['id_asiento'], 1001)
+        self.assertEqual(len(resultado['payload']['movimientos']), 2)
